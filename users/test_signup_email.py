@@ -5,7 +5,7 @@ from unittest import mock
 from django.core import mail
 from django.test import TestCase, override_settings
 
-from utils.email_backends import BrevoEmailBackend
+from utils.email_backends import BrevoEmailBackend, ResendEmailBackend
 
 REGISTER = {'username': 'newbie', 'email': 'newbie@example.com', 'password': 'Sup3r-Secret-Pass!',
             'first_name': 'New', 'last_name': 'Bie'}
@@ -61,3 +61,32 @@ class BrevoBackendTests(TestCase):
             post.return_value = mock.Mock(status_code=401, text='unauthorized')
             with self.assertRaises(RuntimeError):
                 BrevoEmailBackend().send_messages([EmailMessage('Code', '1', None, ['a@b.com'])])
+
+
+@override_settings(RESEND_API_KEY='re_test', DEFAULT_FROM_EMAIL='PASS 24/7 <noreply@pass247.net>')
+class ResendBackendTests(TestCase):
+    def test_sends_via_https_api(self):
+        from django.core.mail import EmailMessage
+        with mock.patch('utils.email_backends.requests.post') as post:
+            post.return_value = mock.Mock(status_code=200, text='{"id": "x"}')
+            n = ResendEmailBackend().send_messages([EmailMessage('Code', '123456', None, ['a@b.com'])])
+        self.assertEqual(n, 1)
+        self.assertEqual(post.call_args.args[0], 'https://api.resend.com/emails')
+        payload = post.call_args.kwargs['json']
+        self.assertEqual(payload['from'], 'PASS 24/7 <noreply@pass247.net>')
+        self.assertEqual(payload['to'], ['a@b.com'])
+        self.assertEqual(payload['text'], '123456')
+        self.assertEqual(post.call_args.kwargs['headers']['Authorization'], 'Bearer re_test')
+
+    def test_api_error_raises(self):
+        from django.core.mail import EmailMessage
+        with mock.patch('utils.email_backends.requests.post') as post:
+            post.return_value = mock.Mock(status_code=403, text='domain not verified')
+            with self.assertRaises(RuntimeError):
+                ResendEmailBackend().send_messages([EmailMessage('Code', '1', None, ['a@b.com'])])
+
+    @override_settings(RESEND_API_KEY='')
+    def test_missing_key_raises(self):
+        from django.core.mail import EmailMessage
+        with self.assertRaises(RuntimeError):
+            ResendEmailBackend().send_messages([EmailMessage('Code', '1', None, ['a@b.com'])])

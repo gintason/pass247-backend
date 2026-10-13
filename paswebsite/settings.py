@@ -451,19 +451,21 @@ EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=20)
 # Production (DEBUG=False) always uses a real backend: silently printing
 # signup codes to the log meant new users never received their OTP and no
 # error was reported anywhere.
-EMAIL_BACKEND = env(
-    "EMAIL_BACKEND",
-    default=("django.core.mail.backends.smtp.EmailBackend"
-             if (EMAIL_HOST_PASSWORD or not DEBUG)
-             else "django.core.mail.backends.console.EmailBackend"),
-)
-
-# Optional HTTPS email API (Brevo). Use it where outbound SMTP ports are
-# blocked (e.g. Render free instances block 25/465/587):
-#   EMAIL_BACKEND=utils.email_backends.BrevoEmailBackend
-#   BREVO_API_KEY=<key from Brevo > SMTP & API > API keys>
-# The DEFAULT_FROM_EMAIL address must be a verified sender in Brevo.
+# HTTPS email APIs, for hosts that block outbound SMTP ports (Render free
+# instances block 25/465/587):
+#   RESEND_API_KEY=<key from resend.com > API Keys>   (used automatically)
+#   EMAIL_BACKEND=utils.email_backends.BrevoEmailBackend + BREVO_API_KEY
+# DEFAULT_FROM_EMAIL must use a domain verified with the provider.
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
 BREVO_API_KEY = env("BREVO_API_KEY", default="")
+
+if RESEND_API_KEY:
+    _DEFAULT_EMAIL_BACKEND = "utils.email_backends.ResendEmailBackend"
+elif EMAIL_HOST_PASSWORD or not DEBUG:
+    _DEFAULT_EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+else:
+    _DEFAULT_EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_BACKEND = env("EMAIL_BACKEND", default=_DEFAULT_EMAIL_BACKEND)
 
 # -------------------------------------------------
 # Celery (optional) - Disable for development if not needed
