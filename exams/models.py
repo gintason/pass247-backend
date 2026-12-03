@@ -232,6 +232,59 @@ class PracticeQuestion(Question):
         verbose_name_plural = "Practice Questions"
 
 
+class CareerQuestionManager(models.Manager):
+    """Limits a career proxy model to its own exam category."""
+    category_name = None
+
+    def get_queryset(self):
+        return super().get_queryset().filter(exam_category__name=self.category_name)
+
+
+class AptitudeQuestionManager(CareerQuestionManager):
+    category_name = 'APTITUDE'
+
+
+class PromotionQuestionManager(CareerQuestionManager):
+    category_name = 'PROMOTION'
+
+
+class CivilServiceQuestionManager(CareerQuestionManager):
+    category_name = 'CIVIL'
+
+
+class AptitudeQuestion(Question):
+    """Aptitude Test questions (Careers) - same table as Question."""
+    CATEGORY_NAME = 'APTITUDE'
+    objects = AptitudeQuestionManager()
+
+    class Meta:
+        proxy = True
+        verbose_name = "Aptitude Test Question"
+        verbose_name_plural = "Aptitude Test Questions"
+
+
+class PromotionQuestion(Question):
+    """Promotion Exam questions (Careers) - same table as Question."""
+    CATEGORY_NAME = 'PROMOTION'
+    objects = PromotionQuestionManager()
+
+    class Meta:
+        proxy = True
+        verbose_name = "Promotion Exam Question"
+        verbose_name_plural = "Promotion Exam Questions"
+
+
+class CivilServiceQuestion(Question):
+    """Civil Service Exam questions (Careers) - same table as Question."""
+    CATEGORY_NAME = 'CIVIL'
+    objects = CivilServiceQuestionManager()
+
+    class Meta:
+        proxy = True
+        verbose_name = "Civil Service Exam Question"
+        verbose_name_plural = "Civil Service Exam Questions"
+
+
 class QuestionBank(models.Model):
     """Collection of questions for practice or exams"""
     BANK_TYPE_EXAM = 'EXAM'

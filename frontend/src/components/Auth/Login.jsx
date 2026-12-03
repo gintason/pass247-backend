@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'react-toastify';
 
+// Only same-site paths ("/careers/...") - never "//host" or full URLs.
+const safeRedirect = (value) =>
+  (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : null);
+
 const Login = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { login } = useAuth();
   const [formData, setFormData] = useState({ username: '', password: '' });
   const [loading, setLoading] = useState(false);
@@ -22,7 +27,12 @@ const Login = () => {
 
       if (result.success) {
         toast.success('Signed in');
-        navigate('/dashboard');
+        let stored = null;
+        try {
+          stored = sessionStorage.getItem('redirectAfterLogin');
+          sessionStorage.removeItem('redirectAfterLogin');
+        } catch { /* storage unavailable */ }
+        navigate(safeRedirect(searchParams.get('redirect')) || safeRedirect(stored) || '/dashboard');
         return;
       }
 

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../common/LoadingSpinner';
-import { toast } from 'react-toastify';
 
 const Promotion = () => {
   const navigate = useNavigate();
@@ -56,11 +55,11 @@ const Promotion = () => {
 
   const handleStartModule = (module) => {
     if (!user) {
-      navigate('/login?redirect=/careers/promotion');
+      navigate(`/login?redirect=${encodeURIComponent(`/careers/promotion/practice?topic=${module.title}&start=practice`)}`);
       return;
     }
-    navigate('/exams');
-    toast.info(`Select a question bank to practice ${module.title}`);
+    // Careers practice hub: starts a practice session for this topic.
+    navigate(`/careers/promotion/practice?topic=${encodeURIComponent(module.title)}&start=practice`);
   };
 
   if (loading) {

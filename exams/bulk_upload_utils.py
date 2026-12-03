@@ -1,3 +1,4 @@
+import re
 import os
 import pandas as pd
 from django.db import transaction
@@ -87,8 +88,10 @@ def process_excel_upload(file_path, user, options=None):
     for index, row in df.iterrows():
         try:
             # Validate required fields
-            required_fields = ['question_text', 'subject', 'exam_category', 
-                             'question_type', 'difficulty']
+            forced_category = (options or {}).get('forced_exam_category')
+            required_fields = ['question_text', 'subject', 'question_type', 'difficulty']
+            if not forced_category:
+                required_fields.insert(2, 'exam_category')
             
             missing_fields = []
             for field in required_fields:
@@ -98,15 +101,35 @@ def process_excel_upload(file_path, user, options=None):
             if missing_fields:
                 raise ValueError(f"Missing required fields: {', '.join(missing_fields)}")
             
-            # Get or validate subject
-            subject = get_subject(row['subject'])
+            # Get or validate exam category. Career sections (Aptitude,
+            # Promotion, Civil Service) force their own category, so the
+            # column is optional there and ignored if present.
+            if forced_category:
+                exam_category = get_exam_category(forced_category)
+                if not exam_category:
+                    raise ValueError(f"Exam category '{forced_category}' not found. Please create it first.")
+            else:
+                exam_category = get_exam_category(row['exam_category'])
+                if not exam_category:
+                    raise ValueError(f"Exam category '{row['exam_category']}' not found. Please create it first.")
+
+            # Get or validate subject. Career sections create the topic
+            # (e.g. "Numerical Reasoning") on the fly and link it.
+            subject = None
+            if forced_category:
+                # Prefer this section's own topic, so "English Language" in
+                # Civil Service does not attach to the school subject.
+                subject = Subject.objects.filter(
+                    exam_categories=exam_category, name__iexact=str(row['subject']).strip(),
+                    is_active=True).first()
+            if not subject and not forced_category:
+                subject = get_subject(row['subject'])
+            if not subject and (options or {}).get('auto_create_subject'):
+                subject = get_or_create_subject(row['subject'], exam_category)
             if not subject:
                 raise ValueError(f"Subject '{row['subject']}' not found. Please create it first.")
-            
-            # Get or validate exam category
-            exam_category = get_exam_category(row['exam_category'])
-            if not exam_category:
-                raise ValueError(f"Exam category '{row['exam_category']}' not found. Please create it first.")
+            if forced_category and not subject.exam_categories.filter(pk=exam_category.pk).exists():
+                subject.exam_categories.add(exam_category)
             
             # Validate question type
             question_type = str(row['question_type']).upper().strip()
@@ -248,6 +271,22 @@ def get_subject(subject_identifier):
         Q(name__iexact=subject_str) | Q(code__iexact=subject_str),
         is_active=True
     ).first()
+
+
+def get_or_create_subject(name, exam_category):
+    """Create a subject (topic) by name with a unique code and link it."""
+    name = str(name).strip()[:100]
+    base = re.sub(r'[^A-Z0-9]', '', name.upper())[:12] or 'TOPIC'
+    prefix = (exam_category.name or '')[:3].upper()
+    code = f"{prefix}{base}"[:20]
+    n = 1
+    while Subject.objects.filter(code__iexact=code).exists():
+        n += 1
+        suffix = str(n)
+        code = f"{prefix}{base}"[:20 - len(suffix)] + suffix
+    subject = Subject.objects.create(name=name, code=code, is_active=True)
+    subject.exam_categories.add(exam_category)
+    return subject
 
 
 def get_exam_category(category_identifier):
@@ -435,7 +474,7 @@ def auto_create_question_banks(question_ids=None, grouping_strategy='auto'):
     return created_banks
 
 
-def generate_bulk_upload_template(mode='exam'):
+def generate_bulk_upload_template(mode='exam', career_category=None):
     """
     Generate a sample Excel template for bulk upload.
 
@@ -490,5 +529,69 @@ def generate_bulk_upload_template(mode='exam'):
         sample_data['usage'] = ['PRACTICE', 'PRACTICE', 'PRACTICE']
         sample_data['practice_category'] = ['Civic Education', 'Photosynthesis', 'Linear Equations']
 
+    if mode == 'career' or career_category:
+        return pd.DataFrame(CAREER_TEMPLATE_ROWS.get(career_category or 'APTITUDE'))
+
     df = pd.DataFrame(sample_data)
     return df
+
+
+def _career_rows(rows):
+    cols = ['question_text', 'subject', 'question_type', 'difficulty', 'marks',
+            'option_a', 'option_b', 'option_c', 'option_d', 'option_e',
+            'correct_answer', 'model_answer', 'marking_guide', 'explanation',
+            'reference', 'time_limit_seconds', 'diagram_url', 'essay_paragraph', 'usage']
+    data = {c: [] for c in cols}
+    for row in rows:
+        for c in cols:
+            data[c].append(row.get(c, ''))
+    return data
+
+
+CAREER_TEMPLATE_ROWS = {
+    'APTITUDE': _career_rows([
+        {'question_text': 'Choose the word most similar in meaning to ABUNDANT.',
+         'subject': 'Verbal Reasoning', 'question_type': 'OBJECTIVE', 'difficulty': 'EASY', 'marks': 1,
+         'option_a': 'Scarce', 'option_b': 'Plentiful', 'option_c': 'Tiny', 'option_d': 'Hidden',
+         'correct_answer': 'B', 'explanation': 'Abundant means existing in large quantities.',
+         'time_limit_seconds': 60, 'usage': 'BOTH'},
+        {'question_text': 'What is the next number in the series 2, 6, 12, 20, 30, ...?',
+         'subject': 'Numerical Reasoning', 'question_type': 'OBJECTIVE', 'difficulty': 'MEDIUM', 'marks': 1,
+         'option_a': '36', 'option_b': '40', 'option_c': '42', 'option_d': '44',
+         'correct_answer': 'C', 'explanation': 'Differences are 4, 6, 8, 10, 12 so 30 + 12 = 42.',
+         'time_limit_seconds': 90, 'usage': 'BOTH'},
+        {'question_text': 'Describe how you would prioritise five urgent tasks due on the same day.',
+         'subject': 'Time Management', 'question_type': 'THEORY', 'difficulty': 'MEDIUM', 'marks': 5,
+         'model_answer': 'List the tasks, rank by impact and deadline, delegate where possible...',
+         'marking_guide': 'Ranking method (2)\nDelegation (1)\nCommunication (2)', 'usage': 'PRACTICE'},
+    ]),
+    'PROMOTION': _career_rows([
+        {'question_text': 'A team member repeatedly misses deadlines. What should a supervisor do first?',
+         'subject': 'Leadership Assessment', 'question_type': 'OBJECTIVE', 'difficulty': 'MEDIUM', 'marks': 1,
+         'option_a': 'Issue a query immediately', 'option_b': 'Discuss the cause privately with the staff',
+         'option_c': 'Report to HR', 'option_d': 'Ignore it', 'correct_answer': 'B',
+         'explanation': 'Understanding the cause comes before disciplinary steps.', 'usage': 'BOTH'},
+        {'question_text': 'Which of these is a function of management?',
+         'subject': 'Management Skills', 'question_type': 'OBJECTIVE', 'difficulty': 'EASY', 'marks': 1,
+         'option_a': 'Planning', 'option_b': 'Gossiping', 'option_c': 'Absenteeism', 'option_d': 'Lateness',
+         'correct_answer': 'A', 'usage': 'BOTH'},
+        {'question_text': 'Outline a three-year strategy to improve service delivery in your department.',
+         'subject': 'Strategic Thinking', 'question_type': 'THEORY', 'difficulty': 'HARD', 'marks': 10,
+         'model_answer': 'Assess current state, set measurable goals, allocate resources...',
+         'marking_guide': 'Analysis (3)\nGoals (3)\nImplementation (4)', 'usage': 'PRACTICE'},
+    ]),
+    'CIVIL': _career_rows([
+        {'question_text': 'Nigeria operates which system of government?',
+         'subject': 'General Paper', 'question_type': 'OBJECTIVE', 'difficulty': 'EASY', 'marks': 1,
+         'option_a': 'Unitary', 'option_b': 'Federal', 'option_c': 'Confederal', 'option_d': 'Monarchy',
+         'correct_answer': 'B', 'usage': 'BOTH'},
+        {'question_text': 'The Public Service Rules are primarily administered by which office?',
+         'subject': 'Public Administration', 'question_type': 'OBJECTIVE', 'difficulty': 'MEDIUM', 'marks': 1,
+         'option_a': 'Office of the Head of Civil Service of the Federation', 'option_b': 'INEC',
+         'option_c': 'CBN', 'option_d': 'NYSC', 'correct_answer': 'A', 'usage': 'BOTH'},
+        {'question_text': 'Explain three qualities of a good civil servant.',
+         'subject': 'General Paper', 'question_type': 'THEORY', 'difficulty': 'MEDIUM', 'marks': 6,
+         'model_answer': 'Integrity, neutrality, accountability...',
+         'marking_guide': '2 marks for each well explained quality', 'usage': 'PRACTICE'},
+    ]),
+}

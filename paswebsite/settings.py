@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "quiz",
     "untimed_quiz",
     "exams",
+    "result_checker",
 
     # Third-party apps
     "rest_framework",
@@ -413,6 +414,18 @@ PAYSTACK_VERIFY_URL = env(
     "PAYSTACK_VERIFY_URL",
     default="https://api.paystack.co/transaction/verify/",
 )
+
+# -------------------------------------------------
+# WAEC / JAMB result checker PINs (vtu.ng Partner API)
+# -------------------------------------------------
+# VTU_SECRET_KEY: the vtu_sk_live_... key from vtu.ng (Render > Environment).
+#   Never commit it. Without it the Result Checker page shows "unavailable".
+# VTU_BASE_URL: https://sandbox.vtu.ng/v1 for testing with a sandbox key.
+# RESULT_CHECKER_SERVICE_FEE: Naira added to each PIN on top of the vtu.ng
+#   price (covers Paystack charges). Set to 0 to sell at cost.
+VTU_SECRET_KEY = env("VTU_SECRET_KEY", default="")
+VTU_BASE_URL = env("VTU_BASE_URL", default="https://api.vtu.ng/v1")
+RESULT_CHECKER_SERVICE_FEE = env.int("RESULT_CHECKER_SERVICE_FEE", default=200)
 
 # -------------------------------------------------
 # Email Configuration - environment driven

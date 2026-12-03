@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../common/LoadingSpinner';
-import { toast } from 'react-toastify';
 
 const CivilService = () => {
   const navigate = useNavigate();
@@ -56,11 +55,11 @@ const CivilService = () => {
 
   const handleStartExam = (exam) => {
     if (!user) {
-      navigate('/login?redirect=/careers/civil');
+      navigate(`/login?redirect=${encodeURIComponent(`/careers/civil/practice?topic=${exam.title}&start=practice`)}`);
       return;
     }
-    navigate('/exams');
-    toast.info(`Select a question bank to practice ${exam.title}`);
+    // Careers practice hub: starts a practice session for this topic.
+    navigate(`/careers/civil/practice?topic=${encodeURIComponent(exam.title)}&start=practice`);
   };
 
   if (loading) {

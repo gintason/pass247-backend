@@ -56,6 +56,7 @@ urlpatterns = [
     path('api/auth/', include('users.urls_api')),  # Authentication endpoints
     path('api/exams/', include('exams.urls')),  # New exams app API
     path('api/payments/', include('payments.urls_api')),  # Payment endpoints
+    path('api/result-checker/', include('result_checker.urls')),  # WAEC/JAMB PINs (vtu.ng)
     path('api/quiz/', include('quiz.urls_api')),  # Quiz endpoints
     path('api/untimed-quiz/', include('untimed_quiz.urls_api')),  # Untimed quiz endpoints
     path('api/blog/', include('Blog.urls')),  # Blog endpoints

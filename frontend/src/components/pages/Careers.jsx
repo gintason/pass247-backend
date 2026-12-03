@@ -40,22 +40,11 @@ const Careers = () => {
       return;
     }
     if (!user) {
-      navigate('/login?redirect=/careers');
+      navigate(`/login?redirect=${encodeURIComponent(`/careers/${category}/practice`)}`);
       return;
     }
-    switch(category) {
-      case 'aptitude':
-        navigate('/practice/aptitude/Verbal%20Reasoning?trial=true');
-        break;
-      case 'promotion':
-        navigate('/practice/promotion/Leadership%20Assessment?trial=true');
-        break;
-      case 'civil':
-        navigate('/practice/civil/General%20Paper?trial=true');
-        break;
-      default:
-        navigate(`/careers/${category}`);
-    }
+    // Aptitude, Promotion and Civil Service open their practice hub.
+    navigate(`/careers/${category}/practice`);
   };
 
   const categories = [

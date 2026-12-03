@@ -37,6 +37,28 @@ except ImportError:
     check_user_access = None
 
 
+
+_THEORY_STOPWORDS = {
+    'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'is', 'are', 'was',
+    'were', 'be', 'by', 'with', 'as', 'at', 'it', 'its', 'this', 'that', 'which', 'from',
+    'into', 'their', 'they', 'them', 'he', 'she', 'his', 'her', 'can', 'will', 'also',
+}
+
+
+def theory_answer_matches(answer, model_answer, threshold=0.5):
+    """True when `answer` contains at least `threshold` of the model answer's key words."""
+    import re as _re
+
+    def words(text):
+        return {w for w in _re.findall(r'[a-z0-9]+', str(text or '').lower())
+                if len(w) > 2 and w not in _THEORY_STOPWORDS}
+
+    key = words(model_answer)
+    if not key:
+        return False
+    given = words(answer)
+    return len(key & given) / len(key) >= threshold
+
 class StandardResultsSetPagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = 'page_size'
@@ -184,7 +206,7 @@ class QuestionBankViewSet(viewsets.ModelViewSet):
         
         # Admin bypass
         if is_admin(request.user):
-            questions = question_bank.questions.all()
+            questions = question_bank.questions.order_by('id')
             if request.query_params.get('randomize') == 'true':
                 questions = list(questions)
                 random.shuffle(questions)
@@ -210,7 +232,7 @@ class QuestionBankViewSet(viewsets.ModelViewSet):
         has_full_access = _get_user_full_access(request.user)
         # ============================================================
         
-        questions = question_bank.questions.all()
+        questions = question_bank.questions.order_by('id')
         
         if request.query_params.get('randomize') == 'true':
             questions = list(questions)
@@ -673,6 +695,13 @@ class PracticeSessionViewSet(viewsets.ModelViewSet):
         if question.question_type == 'OBJECTIVE':
             is_correct = bool(question.correct_answer) and \
                 question.correct_answer.upper() == selected_answer.upper()
+            if is_correct:
+                points_earned = 25
+        elif question.model_answer:
+            # Theory: accept when the answer covers at least half of the
+            # model answer's key words (the student also sees the model
+            # answer, so this is a guide rather than final marking).
+            is_correct = theory_answer_matches(selected_answer, question.model_answer)
             if is_correct:
                 points_earned = 25
         
@@ -1434,7 +1463,8 @@ class PastQuestionsViewSet(viewsets.ReadOnlyModelViewSet):
             if exam_category_param:
                 questions = questions.filter(exam_category__name=exam_category_param)
             
-            questions = questions.order_by('-exam_year__year')[:50]  # Limit to 50 questions
+            # Question 1 first within each year.
+            questions = questions.order_by('-exam_year__year', 'id')[:50]  # Limit to 50 questions
             
             serializer = PastQuestionSerializer(questions, many=True)
             
@@ -1461,7 +1491,7 @@ class PastQuestionsViewSet(viewsets.ReadOnlyModelViewSet):
         
         # Remove duplicates
         unique_questions = list({q.id: q for q in all_questions}.values())
-        unique_questions.sort(key=lambda q: q.exam_year.year if q.exam_year else 0, reverse=True)
+        unique_questions.sort(key=lambda q: (-(q.exam_year.year if q.exam_year else 0), q.id))
         
         serializer = PastQuestionSerializer(unique_questions[:50], many=True)
         
@@ -1484,7 +1514,7 @@ class PastQuestionsViewSet(viewsets.ReadOnlyModelViewSet):
     def questions(self, request, pk=None):
         """Get questions from a specific past question collection"""
         collection = self.get_object()
-        questions = collection.questions.filter(is_published=True)
+        questions = collection.questions.filter(is_published=True).order_by('-exam_year__year', 'id')
         
         year = request.query_params.get('year')
         if year:
@@ -1619,7 +1649,6 @@ def get_past_questions(request, subject_id):
         base = Question.objects.filter(
             subject=subject,
             is_published=True,
-            question_type='OBJECTIVE',
             exam_year__isnull=False,
         )
         if exam_category:

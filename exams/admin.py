@@ -25,6 +25,7 @@ from .models import (
     UserSubscription, FreeTrialUsage, PracticeSession, UserAnswer,
     UserPerformance, ExamResult, Bookmark, StudyNotes, PastQuestionCollection,
     PracticeCategory, PracticeQuestion, ExamSyllabus,
+    AptitudeQuestion, PromotionQuestion, CivilServiceQuestion,
 )
 
 # Try to import bulk upload utilities
@@ -134,6 +135,7 @@ class QuestionBulkUploadMixin:
     bulk_default_usage = None          # rows without a `usage` column keep BOTH
     bulk_template_mode = 'exam'
     bulk_template_filename = 'bulk_exam_question_template.xlsx'
+    bulk_forced_category = None        # career sections: APTITUDE / PROMOTION / CIVIL
 
     def _bulk_url_name(self, action):
         opts = self.model._meta
@@ -196,6 +198,8 @@ class QuestionBulkUploadMixin:
                     'create_question_banks': request.POST.get('create_question_banks') == 'on',
                     'default_usage': self.bulk_default_usage,
                     'default_practice_category': (request.POST.get('practice_category') or '').strip() or None,
+                    'forced_exam_category': self.bulk_forced_category,
+                    'auto_create_subject': bool(self.bulk_forced_category),
                 }
                 
                 results = process_excel_upload(tmp_file_path, request.user, options)
@@ -231,6 +235,7 @@ class QuestionBulkUploadMixin:
             has_permission=True,
             bulk_label=self.bulk_label,
             is_practice=self.bulk_template_mode == 'practice',
+            forced_category=self.bulk_forced_category,
             template_url=reverse(f'admin:{self._bulk_url_name("download_template")}'),
             changelist_url=reverse(f'admin:{self.model._meta.app_label}_{self.model._meta.model_name}_changelist'),
         )
@@ -243,7 +248,8 @@ class QuestionBulkUploadMixin:
             return self._changelist_redirect()
         
         try:
-            df = generate_bulk_upload_template(self.bulk_template_mode)
+            df = generate_bulk_upload_template(self.bulk_template_mode,
+                                               career_category=self.bulk_forced_category)
             
             output = BytesIO()
             with pd.ExcelWriter(output, engine='openpyxl') as writer:
@@ -259,7 +265,7 @@ class QuestionBulkUploadMixin:
                         'usage', 'practice_category'
                     ],
                     'Required': [
-                        'YES', 'YES', 'YES', 'YES', 'YES', 'No',
+                        'YES', 'YES', 'No' if self.bulk_forced_category else 'YES', 'YES', 'YES', 'No',
                         'For OBJECTIVE', 'For OBJECTIVE', 'For OBJECTIVE',
                         'For OBJECTIVE', 'For OBJECTIVE', 'For OBJECTIVE',
                         'For THEORY', 'For THEORY', 'No', 'No', 'No', 'No',
@@ -267,8 +273,11 @@ class QuestionBulkUploadMixin:
                     ],
                     'Description': [
                         'The actual question text',
-                        'Subject name or code',
-                        'Exam category name (WAEC, JAMB, NECO)',
+                        ('Topic, e.g. Numerical Reasoning (created automatically if new)'
+                         if self.bulk_forced_category else 'Subject name or code'),
+                        ('Ignored - every row is saved as ' + self.bulk_label
+                         if self.bulk_forced_category else
+                         'Exam category name (WAEC, JAMB, NECO)'),
                         'OBJECTIVE or THEORY',
                         'EASY, MEDIUM, or HARD',
                         'Marks (integer)',
@@ -329,7 +338,9 @@ class QuestionAdmin(QuestionBulkUploadMixin, admin.ModelAdmin):
     search_fields = ['question_text', 'explanation', 'reference']
     list_editable = ['is_published', 'marks', 'difficulty']
     readonly_fields = ['times_used', 'created_at', 'updated_at']
-    ordering = ['-created_at']
+    # Upload order (Question 1 first). '-created_at' listed the last
+    # uploaded question first, so a paper appeared to start mid-way.
+    ordering = ['subject', 'exam_year', 'id']
     
     # ============================================================
     # USE CUSTOM TEMPLATE TO SHOW BULK UPLOAD BUTTONS
@@ -759,6 +770,96 @@ class PracticeQuestionAdmin(QuestionBulkUploadMixin, admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
+class CareerQuestionAdminBase(QuestionBulkUploadMixin, admin.ModelAdmin):
+    """
+    Careers question sections (Aptitude Tests, Promotion Exams, Civil Service
+    Exams). Same table as Question; the exam category is fixed per section,
+    so admins only pick a topic (subject). Bulk upload forces the category and
+    creates missing topics automatically.
+    """
+    bulk_template_mode = 'career'
+    bulk_default_usage = None              # BOTH: usable in practice and timed tests
+    change_list_template = "admin/exams/question/bulk_upload_changelist.html"
+    category_name = None
+
+    list_display = ['id', 'short_question', 'subject', 'question_type', 'difficulty',
+                    'usage', 'is_published']
+    list_filter = ['subject', 'question_type', 'difficulty', 'usage', 'is_published']
+    search_fields = ['question_text', 'explanation']
+    list_editable = ['is_published']
+    list_per_page = 50
+    ordering = ['subject', 'id']
+    readonly_fields = ['created_at', 'updated_at']
+    fieldsets = (
+        ('Question', {'fields': ('subject', 'question_text', 'question_type', 'difficulty',
+                                 'marks', 'usage', 'time_limit_seconds')}),
+        ('Options & Answer', {'fields': ('option_a', 'option_b', 'option_c', 'option_d',
+                                         'option_e', 'correct_answer')}),
+        ('Theory answer', {'fields': ('model_answer', 'marking_guide'),
+                           'classes': ('collapse',)}),
+        ('Feedback shown after answering', {'fields': ('explanation', 'reference')}),
+        ('Media', {'fields': ('diagram_url', 'question_image', 'essay_paragraph'),
+                   'classes': ('collapse',)}),
+        ('Status', {'fields': ('is_published', 'created_at', 'updated_at')}),
+    )
+
+    @property
+    def bulk_forced_category(self):
+        return self.category_name
+
+    def _category(self):
+        return ExamCategory.objects.filter(name=self.category_name).first()
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'subject':
+            kwargs['queryset'] = Subject.objects.filter(
+                exam_categories__name=self.category_name).order_by('order', 'name')
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('subject', 'exam_category')
+
+    def short_question(self, obj):
+        text = obj.question_text or ''
+        return text[:70] + '...' if len(text) > 70 else text
+    short_question.short_description = 'Question'
+
+    def save_model(self, request, obj, form, change):
+        category = self._category()
+        if category is None:
+            category = ExamCategory.objects.create(
+                name=self.category_name,
+                display_name=dict(ExamCategory.EXAM_TYPES).get(self.category_name, self.category_name),
+            )
+        obj.exam_category = category
+        if obj.subject_id and not obj.subject.exam_categories.filter(pk=category.pk).exists():
+            obj.subject.exam_categories.add(category)
+        if not obj.created_by:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(AptitudeQuestion)
+class AptitudeQuestionAdmin(CareerQuestionAdminBase):
+    category_name = 'APTITUDE'
+    bulk_label = 'Aptitude Test Questions'
+    bulk_template_filename = 'bulk_aptitude_question_template.xlsx'
+
+
+@admin.register(PromotionQuestion)
+class PromotionQuestionAdmin(CareerQuestionAdminBase):
+    category_name = 'PROMOTION'
+    bulk_label = 'Promotion Exam Questions'
+    bulk_template_filename = 'bulk_promotion_question_template.xlsx'
+
+
+@admin.register(CivilServiceQuestion)
+class CivilServiceQuestionAdmin(CareerQuestionAdminBase):
+    category_name = 'CIVIL'
+    bulk_label = 'Civil Service Exam Questions'
+    bulk_template_filename = 'bulk_civil_service_question_template.xlsx'
+
+
 class ExamSyllabusAdminForm(forms.ModelForm):
     class Meta:
         model = ExamSyllabus
@@ -852,7 +953,7 @@ class PastQuestionCollectionAdmin(admin.ModelAdmin):
     search_fields = ['name', 'description', 'subject__name']
     list_editable = ['is_active']
     filter_horizontal = ['questions']
-    readonly_fields = ['created_at', 'updated_at']
+    readonly_fields = ['created_at', 'updated_at', 'questions_in_order']
     ordering = ['-exam_year__year', 'subject']
     autocomplete_fields = ['subject', 'exam_category', 'exam_year']
     # NOTE: intentionally NO `inlines` for the questions M2M. This admin edits
@@ -866,7 +967,7 @@ class PastQuestionCollectionAdmin(admin.ModelAdmin):
             'fields': ('name', 'description', 'subject', 'exam_category', 'exam_year')
         }),
         ('Questions', {
-            'fields': ('questions',)
+            'fields': ('questions', 'questions_in_order')
         }),
         ('Status', {
             'fields': ('is_active',)
@@ -879,9 +980,34 @@ class PastQuestionCollectionAdmin(admin.ModelAdmin):
     
     def question_count_display(self, obj):
         count = obj.questions.count()
-        url = reverse('admin:exams_question_changelist') + f'?pastquestioncollection__id={obj.id}'
+        # Reverse M2M lookup name is the related_name. The old
+        # `pastquestioncollection__id` was invalid, so the admin dropped the
+        # filter and showed every question, newest first.
+        url = reverse('admin:exams_question_changelist') + f'?past_question_collections__id__exact={obj.id}'
         return format_html('<a href="{}">{}</a>', url, count)
     question_count_display.short_description = 'Questions'
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if db_field.name == 'questions':
+            kwargs['queryset'] = Question.objects.select_related('subject', 'exam_year').order_by(
+                'subject__name', 'exam_year__year', 'id')
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
+
+    def questions_in_order(self, obj):
+        """Numbered list of the collection's questions, Question 1 first."""
+        if not obj or not obj.pk:
+            return 'Save the collection to see its questions in order.'
+        rows = [
+            format_html('<li style="margin-bottom:4px"><a href="{}">{}</a></li>',
+                        reverse('admin:exams_question_change', args=[q.pk]),
+                        (q.question_text or '')[:120])
+            for q in obj.questions.order_by('id').only('id', 'question_text')
+        ]
+        if not rows:
+            return 'No questions yet.'
+        return format_html('<ol style="margin:0;padding-left:20px">{}</ol>',
+                           format_html(''.join(['{}'] * len(rows)), *rows))
+    questions_in_order.short_description = 'Questions in order (as students see them)'
 
 
 # Keep all the remaining admin classes unchanged

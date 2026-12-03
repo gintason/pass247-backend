@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../common/LoadingSpinner';
-import { toast } from 'react-toastify';
 
 const Aptitude = () => {
   const navigate = useNavigate();
@@ -60,12 +59,12 @@ const Aptitude = () => {
 
   const handleStartPractice = (topic) => {
     if (!user) {
-      navigate('/login?redirect=/careers/aptitude');
+      navigate(`/login?redirect=${encodeURIComponent(`/careers/aptitude/practice?topic=${topic.title}&start=practice`)}`);
       return;
     }
     // Navigate to exams page to use the exam system for practice
-    navigate('/exams');
-    toast.info(`Select a question bank to practice ${topic.title}`);
+    // Careers practice hub: starts a practice session for this topic.
+    navigate(`/careers/aptitude/practice?topic=${encodeURIComponent(topic.title)}&start=practice`);
   };
 
   if (loading) {

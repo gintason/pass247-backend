@@ -56,6 +56,13 @@ const QuestionDisplay = ({
 
   if (!question) return null;
 
+  // Theory questions get a text box. Be forgiving about the type value
+  // ('THEORY', 'theory', 'Theory') and treat a question with no options as
+  // theory too, otherwise nothing at all is rendered to answer with.
+  const questionType = String(question.question_type || '').trim().toUpperCase();
+  const hasOptions = ['a', 'b', 'c', 'd', 'e'].some((l) => String(question[`option_${l}`] || '').trim());
+  const isTheory = questionType === 'THEORY' || questionType === 'ESSAY' || !hasOptions;
+
   const handleOptionChange = (option) => {
     if (!disabled) {
       onAnswerSelect(option);
@@ -110,7 +117,7 @@ const QuestionDisplay = ({
       )}
 
       {/* Target Multiple Choice Option Grid Loop */}
-      {question.question_type === 'OBJECTIVE' && (
+      {!isTheory && (
         <div className="options-container">
           {['A', 'B', 'C', 'D', 'E'].map(option => {
             const optionText = question[`option_${option.toLowerCase()}`];
@@ -195,20 +202,31 @@ const QuestionDisplay = ({
       )}
 
       {/* Theory Input Blocks */}
-      {question.question_type === 'THEORY' && (
+      {isTheory && (
         <div className="theory-container">
+          <label htmlFor={`theory-answer-${question.id}`} className="form-label fw-semibold">
+            Your Answer
+          </label>
           <textarea
+            id={`theory-answer-${question.id}`}
             className="form-control"
             rows="6"
             placeholder="Type your answer here..."
-            value={selectedAnswer}
+            value={selectedAnswer || ''}
             onChange={(e) => onAnswerSelect(e.target.value)}
             disabled={disabled}
+            style={{ minHeight: '150px', resize: 'vertical', display: 'block', width: '100%' }}
           ></textarea>
           {showFeedback && feedback && (
-            <div className={`mt-3 p-3 rounded ${feedback.is_correct ? 'bg-success bg-opacity-25' : 'bg-danger bg-opacity-25'}`}>
-              <strong>{feedback.is_correct ? '✓ Correct!' : '✗ Incorrect'}</strong>
-              <p className="mb-0 mt-2">{feedback.explanation}</p>
+            <div className={`mt-3 p-3 rounded ${feedback.is_correct ? 'bg-success bg-opacity-25' : 'bg-warning bg-opacity-25'}`}>
+              <strong>{feedback.is_correct ? '✓ Good answer!' : 'Compare your answer with the model answer'}</strong>
+              {feedback.explanation && <p className="mb-0 mt-2">{feedback.explanation}</p>}
+              {(feedback.model_answer || feedback.correct_answer) && (
+                <div className="mt-2">
+                  <strong>Model answer:</strong>
+                  <p className="mb-0" style={{ whiteSpace: 'pre-line' }}>{feedback.model_answer || feedback.correct_answer}</p>
+                </div>
+              )}
             </div>
           )}
         </div>

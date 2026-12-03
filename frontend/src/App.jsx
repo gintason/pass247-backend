@@ -50,6 +50,8 @@ import FullInterview from './components/pages/FullInterview';
 import Careers from './components/pages/Careers';
 import Skills from './components/pages/skills';
 import Aptitude from './components/pages/Aptitude';
+import CareerPractice from './components/pages/CareerPractice';
+import ResultChecker from './components/pages/ResultChecker';
 import CivilService from './components/pages/CivilService';
 import Promotion from './components/pages/Promotion';
 
@@ -211,6 +213,8 @@ function App() {
               <Route path="/careers/aptitude" element={<Aptitude />} />
               <Route path="/careers/civil" element={<CivilService />} />
               <Route path="/careers/promotion" element={<Promotion />} />
+              <Route path="/careers/:category/practice" element={<CareerPractice />} />
+              <Route path="/result-checker" element={<ResultChecker />} />
               
               {/* 404 Redirect */}
               <Route path="*" element={<Navigate to="/" replace />} />

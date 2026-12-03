@@ -265,7 +265,9 @@ class PastQuestionSerializer(serializers.ModelSerializer):
             'id', 'question_text', 'question_type', 'option_a', 'option_b',
             'option_c', 'option_d', 'option_e', 'correct_answer', 'explanation',
             'difficulty', 'subject_name', 'exam_category_name', 'exam_year_display',
-            'exam_year', 'year', 'reference'
+            'exam_year', 'year', 'reference',
+            # Theory past questions: self-marking against the model answer.
+            'model_answer', 'marking_guide', 'diagram_url', 'essay_paragraph',
         ]
 
 class ExamSyllabusSerializer(serializers.ModelSerializer):

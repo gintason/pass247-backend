@@ -578,6 +578,18 @@ def api_paystack_webhook(request):
     try:
         if event == "charge.success":
             reference = data["data"]["reference"]
+
+            # WAEC/JAMB result checker PINs: mark paid and buy the PIN now,
+            # so it is ready (and emailed) even if the student closed the tab.
+            if str(reference).startswith('RCK-'):
+                from result_checker.models import ResultCheckerOrder
+                from result_checker import services as rc_services
+                order = ResultCheckerOrder.objects.filter(reference=reference).first()
+                if order is None:
+                    return JsonResponse({"error": "Order not found"}, status=404)
+                if rc_services.mark_paid(order, paid_kobo=int(data["data"].get("amount") or 0)):
+                    rc_services.fulfil(order)
+                return JsonResponse({"message": "Result checker order processed"}, status=200)
             
             try:
                 payment = Payment.objects.get(reference=reference)
@@ -596,6 +608,13 @@ def api_paystack_webhook(request):
                 
         elif event == "charge.failed":
             reference = data["data"]["reference"]
+            if str(reference).startswith('RCK-'):
+                from result_checker.models import ResultCheckerOrder
+                from result_checker import services as rc_services
+                order = ResultCheckerOrder.objects.filter(reference=reference).first()
+                if order is not None:
+                    rc_services.mark_payment_failed(order)
+                return JsonResponse({"message": "Event received"}, status=200)
             try:
                 payment = Payment.objects.get(reference=reference)
                 payment.status = 'failed'

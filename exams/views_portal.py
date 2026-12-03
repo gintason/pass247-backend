@@ -191,9 +191,9 @@ def portal_subjects(request):
     general_syllabuses = syllabus_qs.filter(subject=None).count()
     past_counts = dict(
         past_qs.values_list('subject').annotate(n=Count('questions', distinct=True)).values_list('subject', 'n'))
-    # Same fallback as get_past_questions(): year-tagged objective questions
+    # Same fallback as get_past_questions(): year-tagged questions
     # count as past questions for subjects without a collection.
-    year_tagged = Question.objects.filter(is_published=True, question_type='OBJECTIVE', exam_year__isnull=False)
+    year_tagged = Question.objects.filter(is_published=True, exam_year__isnull=False)
     if category:
         year_tagged = year_tagged.filter(exam_category=category)
     year_counts = dict(

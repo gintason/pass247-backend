@@ -41,6 +41,7 @@ const Footer = () => {
                 <li><Link to="/">Home</Link></li>
                 <li><Link to="/about">About Us</Link></li>
                 <li><Link to="/exams">Exams</Link></li>
+                <li><Link to="/result-checker">WAEC/JAMB Result Checker</Link></li>
                 <li><Link to="/careers">Careers</Link></li>
                 <li><Link to="/skills">Skills</Link></li>
                 <li><Link to="/blog">Blog</Link></li>

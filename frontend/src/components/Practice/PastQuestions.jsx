@@ -62,9 +62,20 @@ const PastQuestions = ({ subjectName, subjectId, examCategory, initialYear = 'al
     if (onYearChange) onYearChange(value);
   };
 
+  const isTheoryQuestion = (question) => {
+    const type = String(question.question_type || '').trim().toUpperCase();
+    const hasOptions = ['a', 'b', 'c', 'd', 'e'].some((l) => String(question[`option_${l}`] || '').trim());
+    return type === 'THEORY' || type === 'ESSAY' || !hasOptions;
+  };
+
   const handleCheckAnswer = (question) => {
     const chosen = selectedAnswers[question.id];
-    if (!chosen) return;
+    if (!chosen || !String(chosen).trim()) return;
+    if (isTheoryQuestion(question)) {
+      // Theory: self-marking - reveal the model answer / marking guide.
+      setFeedbackByQuestion((prev) => ({ ...prev, [question.id]: { theory: true } }));
+      return;
+    }
     setFeedbackByQuestion((prev) => ({
       ...prev,
       [question.id]: {
@@ -167,6 +178,7 @@ const PastQuestions = ({ subjectName, subjectId, examCategory, initialYear = 'al
               ['A', question.option_a], ['B', question.option_b], ['C', question.option_c],
               ['D', question.option_d], ['E', question.option_e],
             ].filter(([, text]) => text);
+            const theory = isTheoryQuestion(question);
 
             return (
               <div key={question.id} className="card border-0 shadow-sm mb-3 rounded-3">
@@ -180,8 +192,24 @@ const PastQuestions = ({ subjectName, subjectId, examCategory, initialYear = 'al
 
                   <p className="fw-semibold mb-3" style={{ whiteSpace: 'pre-line' }}>{question.question_text}</p>
 
+                  {theory && (
+                    <div className="mb-3">
+                      <label htmlFor={`past-theory-${question.id}`} className="form-label small fw-semibold">Your Answer</label>
+                      <textarea
+                        id={`past-theory-${question.id}`}
+                        className="form-control"
+                        rows="5"
+                        placeholder="Type your answer here..."
+                        value={chosen || ''}
+                        disabled={!!fb}
+                        onChange={(e) => setSelectedAnswers((prev) => ({ ...prev, [question.id]: e.target.value }))}
+                        style={{ minHeight: '130px', resize: 'vertical' }}
+                      ></textarea>
+                    </div>
+                  )}
+
                   <div className="d-flex flex-column gap-2 mb-3">
-                    {options.map(([letter, text]) => {
+                    {!theory && options.map(([letter, text]) => {
                       const isSelected = chosen === letter;
                       let btnClass = 'btn text-start ';
                       if (fb && letter === fb.correct_answer) btnClass += 'btn-success';
@@ -200,9 +228,22 @@ const PastQuestions = ({ subjectName, subjectId, examCategory, initialYear = 'al
 
                   {!fb ? (
                     <button className="btn btn-sm" style={{ backgroundColor: '#6f42c1', color: '#fff' }}
-                      disabled={!chosen} onClick={() => handleCheckAnswer(question)}>
-                      Check Answer
+                      disabled={!chosen || !String(chosen).trim()} onClick={() => handleCheckAnswer(question)}>
+                      {theory ? 'Show Model Answer' : 'Check Answer'}
                     </button>
+                  ) : fb.theory ? (
+                    <div className="alert alert-info mb-0">
+                      <strong>Compare your answer:</strong>
+                      {question.model_answer
+                        ? <p className="mb-0 mt-2" style={{ whiteSpace: 'pre-line' }}>{question.model_answer}</p>
+                        : <p className="mb-0 mt-2 small">No model answer has been added for this question yet.</p>}
+                      {question.marking_guide && (
+                        <p className="mb-0 mt-2 small" style={{ whiteSpace: 'pre-line' }}>
+                          <strong>Marking guide:</strong> {question.marking_guide}
+                        </p>
+                      )}
+                      {question.explanation && <p className="mb-0 mt-2 small">{question.explanation}</p>}
+                    </div>
                   ) : (
                     <div className={`alert ${fb.is_correct ? 'alert-success' : 'alert-danger'} mb-0`}>
                       <strong>{fb.is_correct ? 'Correct!' : 'Not quite.'}</strong>

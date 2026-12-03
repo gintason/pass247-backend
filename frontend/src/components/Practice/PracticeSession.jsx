@@ -60,8 +60,10 @@ const PracticeSession = () => {
   const sessionType = session?.session_type || (modeParam === 'exam' ? 'EXAM' : 'PRACTICE');
   const isExamMode = sessionType === 'EXAM';
   const isPortalPractice = modeParam === 'practice' || session?.bank_type === 'PRACTICE';
-  const portalUrl = `/practice-portal/${examCategory || session?.exam_category || ''}`
-    + (subjectId ? `?subject=${subjectId}` : '');
+  const portalCategory = examCategory || session?.exam_category || '';
+  const portalUrl = ['aptitude', 'promotion', 'civil'].includes(portalCategory)
+    ? `/careers/${portalCategory}/practice`
+    : `/practice-portal/${portalCategory}` + (subjectId ? `?subject=${subjectId}` : '');
 
   // ============================================================
   // FUNCTIONS DECLARED BEFORE EFFECTS

@@ -52,7 +52,12 @@
             <li>For THEORY questions, fill model answer and marking guide</li>
             <li><strong>Optional:</strong> add <code>diagram_url</code> (image URL / file path) for questions with a figure</li>
             <li><strong>Optional:</strong> add <code>essay_paragraph</code> (or <code>comprehension_text</code>) for passage/essay questions</li>
+            {% if forced_category %}
+            <li><strong>Careers:</strong> every row is saved under <em>{{ bulk_label }}</em> &mdash; the <code>exam_category</code> column is not needed. Put the topic (e.g. <em>Numerical Reasoning</em>) in the <code>subject</code> column; new topics are created automatically</li>
+            <li>Rows without a <code>usage</code> column can be used in both practice and timed tests</li>
+            {% else %}
             <li>Subject and Exam Category must already exist in the system</li>
+            {% endif %}
             {% if is_practice %}
             <li><strong>Practice:</strong> rows without a <code>usage</code> column are saved as <em>Practice only</em>; use <code>practice_category</code> (or the box below) to group them into practice sets</li>
             {% else %}
