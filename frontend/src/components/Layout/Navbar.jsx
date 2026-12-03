@@ -82,7 +82,7 @@ const Navbar = () => {
     { path: '/', label: 'Home', icon: 'bi-house-door-fill' },
     { path: '/about', label: 'About', icon: 'bi-info-circle-fill' },
     { path: '/exams', label: 'Exams', icon: 'bi-journal-bookmark-fill' },
-    { path: '/result-checker', label: 'Results', icon: 'bi-patch-check-fill' },
+    { path: '/result-checker', label: 'Exam ePINs', icon: 'bi-patch-check-fill' },
     { path: '/careers', label: 'Careers', icon: 'bi-briefcase-fill' },
     { path: '/skills', label: 'Skills', icon: 'bi-palette-fill' },
     { path: '/payment-plans', label: 'Pricing', icon: 'bi-star-fill' },
@@ -303,7 +303,7 @@ const Navbar = () => {
           }
         }
 
-        @media (min-width: 992px) and (max-width: 1150px) {
+        @media (min-width: 992px) and (max-width: 1199px) {
           .nav-link .nav-icon {
             display: none;
           }
