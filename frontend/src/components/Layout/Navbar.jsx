@@ -201,9 +201,19 @@ const Navbar = () => {
           padding: 0.75rem 0;
         }
 
-        /* Logo */
+        /* Logo - never let the nav items squeeze it */
+        .navbar-brand {
+          flex-shrink: 0;
+          margin-right: 1.5rem;
+        }
+
         .navbar-logo {
           height: 45px;
+          width: auto;
+          max-width: none;
+          flex-shrink: 0;
+          object-fit: contain;
+          display: block;
           transition: all 0.3s ease;
         }
 
@@ -245,6 +255,45 @@ const Navbar = () => {
 
         .nav-link::after {
           display: none !important;
+        }
+
+        .nav-link {
+          white-space: nowrap;
+        }
+
+        /* A site-wide rule caps .container-fluid at 1200px, which left too
+           little room and squashed the logo. Give the navbar more width. */
+        .navbar > .container-fluid {
+          max-width: 1480px !important;
+        }
+
+        .navbar-collapse > .d-flex {
+          flex-shrink: 0;
+        }
+
+        /* Desktop widths where all items barely fit: tighten spacing */
+        @media (min-width: 992px) and (max-width: 1599px) {
+          .navbar .container-fluid {
+            padding-left: 1.25rem !important;
+            padding-right: 1.25rem !important;
+          }
+          .navbar-nav {
+            gap: 0;
+          }
+          .nav-link {
+            padding: 0.5rem 0.65rem !important;
+            font-size: 0.9rem;
+            gap: 0.35rem;
+          }
+          .user-menu {
+            padding: 0.45rem 1rem !important;
+          }
+        }
+
+        @media (min-width: 992px) and (max-width: 1150px) {
+          .nav-link .nav-icon {
+            display: none;
+          }
         }
 
         /* Active nav link */
