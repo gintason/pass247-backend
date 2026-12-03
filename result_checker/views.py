@@ -97,6 +97,11 @@ def orders(request):
         return _error(exc.message, exc.code, exc.status)
     except vtu.VTUError as exc:
         return _vtu_error(exc)
+    except Exception as exc:  # show the cause instead of a bare 500 page
+        logger.exception('Result checker order could not be created')
+        return _error(f'Payment could not be started ({type(exc).__name__}: {str(exc)[:200]}). '
+                      'Please try again or contact support.', 'server_error',
+                      status.HTTP_500_INTERNAL_SERVER_ERROR)
     return Response({'success': True, 'authorization_url': url, 'reference': order.reference,
                      'amount': float(order.amount)}, status=status.HTTP_201_CREATED)
 

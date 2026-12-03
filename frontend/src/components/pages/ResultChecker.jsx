@@ -227,7 +227,11 @@ const ResultChecker = () => {
       window.location.href = res.data.authorization_url;
     } catch (err) {
       if (err.response?.status === 401 || err.response?.status === 403) { requireLogin(); return; }
-      setFormError(err.response?.data?.error || 'Could not start payment. Please try again.');
+      const statusCode = err.response?.status;
+      setFormError(err.response?.data?.error
+        || (statusCode
+          ? `Could not start payment (server error ${statusCode}). Please try again shortly.`
+          : 'Could not reach the server. Check your connection and try again.'));
       setPaying(false);
     }
   };
