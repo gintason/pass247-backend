@@ -264,29 +264,42 @@ const Navbar = () => {
         /* A site-wide rule caps .container-fluid at 1200px, which left too
            little room and squashed the logo. Give the navbar more width. */
         .navbar > .container-fluid {
-          max-width: 1480px !important;
+          max-width: 1680px !important;
         }
 
         .navbar-collapse > .d-flex {
           flex-shrink: 0;
         }
 
-        /* Desktop widths where all items barely fit: tighten spacing */
-        @media (min-width: 992px) and (max-width: 1599px) {
+        /* Spacing grows with the screen: roomy on wide screens, tighter
+           only where the full menu would otherwise not fit. */
+        @media (min-width: 992px) {
+          .navbar-nav {
+            gap: clamp(0.25rem, 1.1vw, 1.5rem);
+          }
+          .nav-link {
+            padding: 0.6rem 0.9rem !important;
+          }
+        }
+
+        @media (min-width: 992px) and (max-width: 1399px) {
           .navbar .container-fluid {
             padding-left: 1.25rem !important;
             padding-right: 1.25rem !important;
           }
-          .navbar-nav {
-            gap: 0;
-          }
           .nav-link {
-            padding: 0.5rem 0.65rem !important;
+            padding: 0.5rem 0.6rem !important;
             font-size: 0.9rem;
             gap: 0.35rem;
           }
           .user-menu {
             padding: 0.45rem 1rem !important;
+          }
+        }
+
+        @media (min-width: 992px) and (max-width: 1279px) {
+          .navbar-nav {
+            gap: 0;
           }
         }
 
